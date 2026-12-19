@@ -1,4 +1,6 @@
-const CLOUDINARY_THUMB_TRANSFORMS = 'f_auto,q_auto,w_1200,h_1400,c_limit';
+const CLOUDINARY_THUMB_WIDTHS = [600, 900, 1200, 1600];
+// Rendered tile width: 3 columns inside the 1380px layout, 2 columns up to 768px, 1 column up to 640px.
+const GALLERY_THUMB_SIZES = '(max-width: 640px) 100vw, (max-width: 768px) 50vw, min(33vw, 440px)';
 const CLOUDINARY_FULL_TRANSFORMS = 'f_auto,q_auto,w_2200,h_1600,c_limit';
 const PATCHWORK_MIN_ROW_SPAN = 10;
 const PATCHWORK_MAX_ROW_SPAN = 90;
@@ -27,6 +29,16 @@ function buildCloudinaryUrl(publicId, transforms) {
         .join('/');
 
     return `https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/image/upload/${transforms}/${encodedPublicId}`;
+}
+
+function buildThumbnailSrcset(publicId) {
+    return CLOUDINARY_THUMB_WIDTHS
+        .map(width => `${buildCloudinaryUrl(publicId, `f_auto,q_auto,w_${width},c_limit`)} ${width}w`)
+        .join(', ');
+}
+
+function isValidAspectRatio(value) {
+    return Number.isFinite(value) && value > 0;
 }
 
 function escapeAttribute(value) {
@@ -65,84 +77,112 @@ function renderGallery() {
 
     const orderedPhotos = RANDOMIZE_PHOTO_ORDER ? shufflePhotos(photos) : photos;
 
-    gallery.innerHTML = orderedPhotos.map(({ publicId, title, location }) => {
-        const thumbnailSrc = buildCloudinaryUrl(publicId, CLOUDINARY_THUMB_TRANSFORMS);
+    gallery.innerHTML = orderedPhotos.map(({ publicId, title, location, aspectRatio }) => {
+        const fallbackWidth = CLOUDINARY_THUMB_WIDTHS[CLOUDINARY_THUMB_WIDTHS.length - 2];
+        const thumbnailSrc = buildCloudinaryUrl(publicId, `f_auto,q_auto,w_${fallbackWidth},c_limit`);
         const fullImageSrc = buildCloudinaryUrl(publicId, CLOUDINARY_FULL_TRANSFORMS);
         const caption = formatPhotoCaption(title, location);
+        const hasRatio = isValidAspectRatio(aspectRatio);
+        // width/height let the browser reserve the tile's space before the image arrives.
+        const ratioAttributes = hasRatio
+            ? ` data-aspect-ratio="${aspectRatio}"`
+            : '';
+        const sizeAttributes = hasRatio
+            ? ` width="1000" height="${Math.round(1000 / aspectRatio)}"`
+            : '';
 
         return `
-            <div class="gallery-item" data-public-id="${escapeAttribute(publicId)}" data-src="${escapeAttribute(fullImageSrc)}" data-caption="${escapeAttribute(caption)}">
-                <img src="${escapeAttribute(thumbnailSrc)}" alt="${escapeAttribute(caption)}" loading="lazy" decoding="async">
+            <div class="gallery-item" data-public-id="${escapeAttribute(publicId)}" data-src="${escapeAttribute(fullImageSrc)}" data-caption="${escapeAttribute(caption)}"${ratioAttributes}>
+                <img src="${escapeAttribute(thumbnailSrc)}" srcset="${escapeAttribute(buildThumbnailSrcset(publicId))}" sizes="${GALLERY_THUMB_SIZES}"${sizeAttributes} alt="${escapeAttribute(caption)}" loading="lazy" decoding="async">
                 <span class="gallery-caption">${escapeAttribute(caption)}</span>
             </div>
         `;
     }).join('');
 }
 
-function layoutGalleryItem(item) {
-    const image = item.querySelector('img');
+function getGalleryMetrics(gallery) {
+    const galleryStyles = window.getComputedStyle(gallery);
+    const firstItem = gallery.querySelector('.gallery-item');
 
-    if (!image || !image.naturalWidth || !image.naturalHeight) {
+    return {
+        rowHeight: parseFloat(galleryStyles.getPropertyValue('grid-auto-rows')),
+        rowGap: parseFloat(galleryStyles.getPropertyValue('row-gap')),
+        // Every item spans one equal-width column, so one measurement serves them all.
+        itemWidth: firstItem ? firstItem.getBoundingClientRect().width : 0
+    };
+}
+
+function layoutGalleryItem(item, metrics) {
+    const aspectRatio = parseFloat(item.dataset.aspectRatio);
+
+    if (!isValidAspectRatio(aspectRatio)) {
         return;
     }
 
-    const gallery = item.parentElement;
+    item.dataset.orientation = aspectRatio > 1.15 ? 'landscape' : aspectRatio < 0.85 ? 'portrait' : 'square';
+
+    const { rowHeight, rowGap, itemWidth } = metrics;
+
+    // The single-column mobile layout uses auto rows and needs no span.
+    if (!rowHeight || !itemWidth) {
+        return;
+    }
+
+    const borderAdjustment = 2;
+    const expectedCardHeight = (itemWidth / aspectRatio) + borderAdjustment;
+    const minimumRowSpan = getMinimumRowSpan(aspectRatio);
+
+    const rowSpan = Math.max(
+        minimumRowSpan,
+        Math.min(
+            PATCHWORK_MAX_ROW_SPAN,
+            Math.ceil((expectedCardHeight + rowGap) / (rowHeight + rowGap))
+        )
+    );
+
+    item.style.setProperty('--row-span', String(rowSpan));
+}
+
+function layoutGalleryItems() {
+    const gallery = document.getElementById('gallery');
 
     if (!gallery) {
         return;
     }
 
-    const aspectRatio = image.naturalWidth / image.naturalHeight;
-
-    item.style.setProperty('--col-span', '1');
-    item.dataset.orientation = aspectRatio > 1.15 ? 'landscape' : aspectRatio < 0.85 ? 'portrait' : 'square';
-
-    requestAnimationFrame(() => {
-        const galleryStyles = window.getComputedStyle(gallery);
-        const rowHeight = parseFloat(galleryStyles.getPropertyValue('grid-auto-rows'));
-        const rowGap = parseFloat(galleryStyles.getPropertyValue('gap'));
-        const itemWidth = item.getBoundingClientRect().width;
-
-        if (!rowHeight || !itemWidth) {
-            return;
-        }
-
-        const borderAdjustment = 2;
-        const expectedCardHeight = (itemWidth / aspectRatio) + borderAdjustment;
-        const minimumRowSpan = getMinimumRowSpan(aspectRatio);
-
-        const rowSpan = Math.max(
-            minimumRowSpan,
-            Math.min(
-                PATCHWORK_MAX_ROW_SPAN,
-                Math.ceil((expectedCardHeight + rowGap) / (rowHeight + rowGap))
-            )
-        );
-
-        item.style.setProperty('--row-span', String(rowSpan));
-    });
+    const metrics = getGalleryMetrics(gallery);
+    gallery.querySelectorAll('.gallery-item').forEach(item => layoutGalleryItem(item, metrics));
 }
 
-function layoutGalleryItems() {
-    document.querySelectorAll('.gallery-item').forEach(layoutGalleryItem);
+function syncAspectRatioFromImage(image) {
+    const item = image.closest('.gallery-item');
+
+    if (!item || !image.naturalWidth || !image.naturalHeight) {
+        return;
+    }
+
+    const actualRatio = image.naturalWidth / image.naturalHeight;
+    const storedRatio = parseFloat(item.dataset.aspectRatio);
+
+    // Corrects missing or stale aspectRatio values in photos.js once the real image is known.
+    if (isValidAspectRatio(storedRatio) && Math.abs(actualRatio - storedRatio) / storedRatio < 0.01) {
+        return;
+    }
+
+    item.dataset.aspectRatio = String(actualRatio);
+    layoutGalleryItem(item, getGalleryMetrics(item.parentElement));
 }
 
 function initializePatchworkLayout() {
-    const galleryImages = document.querySelectorAll('.gallery-item img');
+    layoutGalleryItems();
 
-    galleryImages.forEach(image => {
-        const item = image.closest('.gallery-item');
-
-        if (!item) {
-            return;
-        }
-
+    document.querySelectorAll('.gallery-item img').forEach(image => {
         if (image.complete) {
-            layoutGalleryItem(item);
+            syncAspectRatioFromImage(image);
             return;
         }
 
-        image.addEventListener('load', () => layoutGalleryItem(item), { once: true });
+        image.addEventListener('load', () => syncAspectRatioFromImage(image), { once: true });
     });
 
     window.addEventListener('resize', () => {
@@ -161,6 +201,7 @@ class PhotoGallery {
         this.slideshowTimer = null;
         this.slideshowActive = false;
         this.playButton = document.getElementById('slideshow-play');
+        this.preloadedImages = [];
 
         this.init();
     }
@@ -233,7 +274,6 @@ class PhotoGallery {
         this.slideshowActive = true;
         this.openLightbox(Math.floor(Math.random() * this.galleryItems.length));
         this.scheduleSlideshowAdvance();
-        this.preloadUpcomingSlideshowImage();
     }
 
     stopSlideshow() {
@@ -260,18 +300,26 @@ class PhotoGallery {
         }, SLIDESHOW_INTERVAL_MS);
     }
 
-    preloadUpcomingSlideshowImage() {
-        if (!this.galleryItems.length) {
+    // Fetch only the photos one step away, so next/previous feel instant without
+    // downloading the whole gallery at full size.
+    preloadAdjacentImages() {
+        const count = this.galleryItems.length;
+
+        if (count < 2) {
             return;
         }
 
-        const nextItem = this.galleryItems[(this.currentIndex + 1) % this.galleryItems.length];
-        const nextSrc = nextItem?.getAttribute('data-src');
+        const neighbours = [(this.currentIndex + 1) % count, (this.currentIndex - 1 + count) % count];
 
-        if (nextSrc) {
-            const image = new Image();
-            image.src = nextSrc;
-        }
+        this.preloadedImages = neighbours
+            .map(index => this.galleryItems[index]?.getAttribute('data-src'))
+            .filter(Boolean)
+            .map(src => {
+                const image = new Image();
+                image.decoding = 'async';
+                image.src = src;
+                return image;
+            });
     }
 
     openLightbox(index) {
@@ -290,6 +338,7 @@ class PhotoGallery {
         this.lightbox.setAttribute('tabindex', '-1');
         this.lightbox.focus();
         document.body.style.overflow = 'hidden';
+        this.preloadAdjacentImages();
     }
 
     closeLightbox() {
@@ -306,7 +355,6 @@ class PhotoGallery {
 
         if (this.slideshowActive) {
             this.scheduleSlideshowAdvance();
-            this.preloadUpcomingSlideshowImage();
         }
     }
 
@@ -327,6 +375,7 @@ class PhotoGallery {
         this.lightboxImg.src = fullImageSrc;
         this.lightboxImg.alt = item.dataset.caption ?? '';
         this.caption.textContent = item.dataset.caption ?? '';
+        this.preloadAdjacentImages();
     }
 
     handleKeyboard(e) {
@@ -379,16 +428,3 @@ document.addEventListener('DOMContentLoaded', () => {
     const gallery = new PhotoGallery();
     new PhotoMap(gallery);
 });
-
-// Preload images for better performance
-function preloadImages() {
-    const galleryItems = document.querySelectorAll('.gallery-item');
-    galleryItems.forEach(item => {
-        const fullImageSrc = item.getAttribute('data-src');
-        const img = new Image();
-        img.src = fullImageSrc;
-    });
-}
-
-// Start preloading after a short delay to prioritize initial page load
-setTimeout(preloadImages, 1000);

@@ -632,13 +632,3 @@ footer {
         opacity: 1;
     }
 }
-
-/* High-quality image rendering */
-img {
-    image-rendering: -webkit-optimize-contrast;
-    image-rendering: crisp-edges;
-}
-
-.lightbox-content {
-    image-rendering: high-quality;
-}
