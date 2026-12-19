@@ -4,7 +4,26 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>fotos</title>
+    <title>fotos · lorenzo kogler anele</title>
+    <meta name="description" content="Landscape and travel photography by Lorenzo Kogler Anele: Iceland, Canada, Venezuela, Brazil, Costa Rica, Vietnam, Switzerland and more.">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="canonical" href="https://lanele73.github.io/website/">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+    <!-- Link previews (iMessage, WhatsApp, social media). Change og:image to feature another photo. -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="fotos">
+    <meta property="og:title" content="fotos · lorenzo kogler anele">
+    <meta property="og:description" content="Landscape and travel photography by Lorenzo Kogler Anele: Iceland, Canada, Venezuela, Brazil, Costa Rica, Vietnam, Switzerland and more.">
+    <meta property="og:url" content="https://lanele73.github.io/website/">
+    <meta property="og:image" content="https://res.cloudinary.com/deezpztlx/image/upload/c_fill,g_center,w_1200,h_630,q_auto:good,f_jpg/aurora_aoxclg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Green aurora in the night sky over Iceland">
+    <meta name="twitter:card" content="summary_large_image">
+
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -49,21 +68,21 @@
     </button>
 
     <!-- Lightbox Modal -->
-    <div id="lightbox" class="lightbox">
-        <span class="close">&times;</span>
-        <span class="prev" aria-label="Previous photo">
+    <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer">
+        <button type="button" class="close" aria-label="Close photo viewer"><span aria-hidden="true">&times;</span></button>
+        <button type="button" class="prev" aria-label="Previous photo">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <polygon points="8,5 19,12 8,19" />
             </svg>
-        </span>
-        <span class="next" aria-label="Next photo">
+        </button>
+        <button type="button" class="next" aria-label="Next photo">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <polygon points="8,5 19,12 8,19" />
             </svg>
-        </span>
+        </button>
         <div class="lightbox-stage">
             <img class="lightbox-content" id="lightbox-img" alt="">
-            <div class="caption" id="caption"></div>
+            <div class="caption" id="caption" aria-live="polite"></div>
         </div>
     </div>
 

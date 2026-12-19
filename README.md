@@ -12,33 +12,54 @@ A simple, elegant photography portfolio designed for GitHub Pages. Images are de
 
 You do **not** need an API key or secret for the public site: delivery URLs only use the cloud name and each image’s **public ID**. Use the API key and secret only for uploads or server-side tools, and never commit the secret to this repo.
 
-For Lightroom re-exports, put the dashboard-provided `CLOUDINARY_URL` in the ignored
-`.env` file. Preview the reconciled mapping first; add `--upload` only when ready
-to replace the matched Cloudinary assets:
+### 2. Publish photos from Lightroom
 
-```bash
-python3 upload_cloudinary_reexports.py
-python3 upload_cloudinary_reexports.py --upload
-```
+[publish_photos.py](publish_photos.py) takes JPEG exports, removes private metadata,
+uploads them to Cloudinary and adds them to `photos.js`, including the map location
+and aspect ratio. It needs `exiftool` (`brew install exiftool`) and the
+dashboard-provided `CLOUDINARY_URL` in the ignored `.env` file.
 
-The script reads JPG/JPEG files from the top level of the configured export
-folder, ignores the `uploaded` subfolder, preserves matched public IDs, and gives
-new files stable content-based IDs. Add the printed IDs for new files to
-`photos.js` with `coordinates: null` until their locations are known.
+1. In Lightroom, give each photo a **Title** (it becomes the caption) and export it
+   with metadata **All, including location** into
+   `~/Pictures/Lightroom Saved Photos/cloudinary` (or pass `--folder`).
+   Name the file after the photo, e.g. `tam_coc_field.jpg`.
+2. `python3 publish_photos.py` shows what it would do and changes nothing.
+3. `python3 publish_photos.py --upload` publishes.
+4. Review `git diff photos.js`, then commit and push.
 
-### 2. Upload photos
+The script reads the title, GPS and country from each file. It strips everything
+except copyright and the color profile before upload, so the GPS is never public in
+the image; the map pin uses the coordinates written to `photos.js`. Lightroom's
+English country names are translated with `COUNTRY_NAMES` in the script; add a line
+when you publish from a new country. Your export files are only read.
 
-Upload your images to the Cloudinary Media Library. Use a single folder (for example `fotos`) so each asset’s public ID looks like `fotos/your-image-name`. The entries in `photos.js` must match those public IDs exactly (including any file extension if Cloudinary stored one).
+To **replace** a photo already on the site (for example after a new edit), export it
+with the file name of its `publicId` without the 6-character suffix (`banff.jpg` for
+`banff_xcehev`). The script keeps the public ID, title and location, updates the
+aspect ratio, and refuses if the file's Lightroom title belongs to a different photo.
+Files it has already published are skipped, so leftover files in the folder are harmless.
 
 ### 3. Configure the gallery
 
-Edit [photos.js](photos.js): adjust the `photos` array (`publicId` and `title`).
+Edit [photos.js](photos.js): adjust the `photos` array (`publicId`, `title`,
+`location`, `coordinates` and `aspectRatio`). `aspectRatio` (width / height) lets
+the gallery lay out tiles before the images load; `publish_photos.py` fills it in.
 Set `RANDOMIZE_PHOTO_ORDER = true` to shuffle the gallery on each page load, or
-`false` (currently selected for debugging) to follow the array order. There are no
+`false` to follow the array order. There are no
 capture dates in the data, so chronological display depends on keeping the array
 in chronological order. Lightbox navigation follows the gallery order.
 
-Thumbnail and lightbox sizes use Cloudinary transformations in [script.js](script.js) (`CLOUDINARY_THUMB_TRANSFORMS` and `CLOUDINARY_FULL_TRANSFORMS`).
+Thumbnail and lightbox sizes use Cloudinary transformations in [script.js](script.js):
+`CLOUDINARY_THUMB_WIDTHS` (the browser picks the smallest that is sharp on the
+visitor's screen) and `CLOUDINARY_FULL_TRANSFORMS`. The lightbox preloads only the
+previous and next photo.
+
+### Link previews
+
+[index.html](index.html) has the description, preview image and icons used when the
+site is shared in messages or on social media. To feature another photo, change the
+public ID at the end of the `og:image` URL (and `og:image:alt`). If you move to a
+custom domain, update `og:url` and the `canonical` link.
 
 ### Photo map
 
@@ -97,23 +118,6 @@ from OpenFreeMap and AWS, so direct `file://` previews work without a local serv
 An internet connection is needed for MapLibre, map tiles, and Cloudinary photos.
 Loading failures show a message and retry button.
 
-### List many photos at once (optional)
-
-To dump `publicId` lines for [photos.js](photos.js) using the Admin API (local only — **never** commit API secrets):
-
-1. Copy [.env.example](.env.example) to `.env` and set `CLOUDINARY_URL` (Dashboard → API Keys → “API environment variable”).
-2. `npm install`
-3. Run one of:
-
-```bash
-npm run list-cloudinary -- --prefix fotos/
-npm run list-cloudinary -- --all
-npm run list-cloudinary -- --prefix fotos/ --urls
-npm run list-cloudinary -- --prefix fotos/ --json
-```
-
-`--urls` prints thumbnail delivery URLs (same transform chain as the site). Review generated titles; `--no-strip-suffix` keeps Cloudinary’s random suffix in the title hint.
-
 ### 4. Deploy to GitHub Pages
 
 1. Push your code to GitHub.
@@ -121,9 +125,11 @@ npm run list-cloudinary -- --prefix fotos/ --json
 3. Choose the `main` branch as the source.
 4. The site will be available at `https://yourusername.github.io/repository-name`.
 
-## Optional: preparing files before upload
+## Lightroom export settings
 
-If you export from Lightroom first, then upload the exports to Cloudinary, sensible defaults are JPEG, sRGB, long edge around 2400–3000px for originals, and metadata stripped for privacy if you prefer. Cloudinary applies format and quality automation in the delivery URLs (`f_auto`, `q_auto`).
+Export JPEG, sRGB, quality 90%, long edge 3840px with "don't enlarge" (enough for the
+4K TV slideshow; Cloudinary makes the smaller website sizes). Include all metadata with
+location: `publish_photos.py` reads it and strips it before upload.
 
 ## Customization
 
@@ -158,6 +164,7 @@ Edit `index.html` (for example the `<h1>` in the header).
 ## Features
 
 - Responsive grid, lightbox, keyboard and touch navigation, lazy loading
+- Works with a keyboard and screen readers; respects the "reduce motion" setting
 - No runtime npm deps for the gallery: plain HTML, CSS, and JavaScript
 - Thumbnails and large views generated on the fly via Cloudinary URLs
 - On-demand monochrome MapLibre/OpenFreeMap map with photo previews and optional coordinates
@@ -168,20 +175,16 @@ Edit `index.html` (for example the `<h1>` in the header).
 website/
 ├── index.html
 ├── style.css
-├── script.js              # Gallery + Cloudinary URL helpers
+├── script.js              # Gallery, lightbox + Cloudinary URL helpers
 ├── map.js                 # On-demand MapLibre map + photo/lightbox integration
-├── photos.js              # Cloud name + photo list, captions, optional coordinates
+├── photos.js              # Cloud name + photo list, captions, coordinates, aspect ratios
+├── publish_photos.py      # Lightroom exports -> Cloudinary + photos.js
+├── favicon.svg
+├── apple-touch-icon.png
 ├── slideshow/
 │   ├── index.html          # Standalone TV slideshow
 │   ├── slideshow.css
 │   └── slideshow.js
-├── scripts/
-│   └── list-cloudinary-photos.mjs   # npm run list-cloudinary (needs .env)
-├── package.json
-├── .env.example
-├── images/
-│   ├── full/
-│   └── thumbs/
 └── README.md
 ```
 

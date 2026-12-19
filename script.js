@@ -92,10 +92,10 @@ function renderGallery() {
             : '';
 
         return `
-            <div class="gallery-item" data-public-id="${escapeAttribute(publicId)}" data-src="${escapeAttribute(fullImageSrc)}" data-caption="${escapeAttribute(caption)}"${ratioAttributes}>
+            <button type="button" class="gallery-item" data-public-id="${escapeAttribute(publicId)}" data-src="${escapeAttribute(fullImageSrc)}" data-caption="${escapeAttribute(caption)}"${ratioAttributes}>
                 <img src="${escapeAttribute(thumbnailSrc)}" srcset="${escapeAttribute(buildThumbnailSrcset(publicId))}" sizes="${GALLERY_THUMB_SIZES}"${sizeAttributes} alt="${escapeAttribute(caption)}" loading="lazy" decoding="async">
-                <span class="gallery-caption">${escapeAttribute(caption)}</span>
-            </div>
+                <span class="gallery-caption" aria-hidden="true">${escapeAttribute(caption)}</span>
+            </button>
         `;
     }).join('');
 }
@@ -196,6 +196,7 @@ class PhotoGallery {
         this.lightbox = document.getElementById('lightbox');
         this.lightboxImg = document.getElementById('lightbox-img');
         this.caption = document.getElementById('caption');
+        this.closeButton = this.lightbox.querySelector('.close');
         this.galleryItems = document.querySelectorAll('.gallery-item');
         this.currentIndex = 0;
         this.slideshowTimer = null;
@@ -217,11 +218,11 @@ class PhotoGallery {
         }
 
         // Close button
-        document.querySelector('.close').addEventListener('click', () => this.closeLightbox());
+        this.closeButton.addEventListener('click', () => this.closeLightbox());
 
         // Navigation
-        document.querySelector('.prev').addEventListener('click', () => this.prevImage());
-        document.querySelector('.next').addEventListener('click', () => this.nextImage());
+        this.lightbox.querySelector('.prev').addEventListener('click', () => this.prevImage());
+        this.lightbox.querySelector('.next').addEventListener('click', () => this.nextImage());
 
         // Keyboard navigation
         document.addEventListener('keydown', (e) => this.handleKeyboard(e));
@@ -322,36 +323,52 @@ class PhotoGallery {
             });
     }
 
+    // While the viewer is open, everything behind it is inert: it cannot be clicked,
+    // focused with Tab, or read by screen readers.
+    setBackgroundInert(inert) {
+        Array.from(document.body.children)
+            .filter(element => element !== this.lightbox && element.tagName !== 'SCRIPT')
+            .forEach(element => {
+                element.inert = inert;
+            });
+    }
+
     openLightbox(index) {
-        if (!this.lightbox.classList.contains('active')) {
+        const alreadyOpen = this.lightbox.classList.contains('active');
+
+        if (!alreadyOpen) {
             this.previousFocus = document.activeElement;
         }
-        this.currentIndex = index;
-        const item = this.galleryItems[index];
-        const fullImageSrc = item.getAttribute('data-src');
 
-        this.setSelectedItem(index);
-        this.lightboxImg.src = fullImageSrc;
-        this.lightboxImg.alt = item.dataset.caption ?? '';
-        this.caption.textContent = item.dataset.caption ?? '';
-        this.lightbox.classList.add('active');
-        this.lightbox.setAttribute('tabindex', '-1');
-        this.lightbox.focus();
-        document.body.style.overflow = 'hidden';
-        this.preloadAdjacentImages();
+        this.currentIndex = index;
+        this.showCurrentImage();
+
+        if (!alreadyOpen) {
+            this.lightbox.classList.add('active');
+            this.setBackgroundInert(true);
+            document.body.style.overflow = 'hidden';
+            this.closeButton.focus();
+        }
     }
 
     closeLightbox() {
         this.stopSlideshow();
         this.lightbox.classList.remove('active');
+        this.setBackgroundInert(false);
         document.body.style.overflow = 'auto';
         this.clearSelectedItem();
-        this.previousFocus?.focus();
+
+        // Return focus to the tile of the last photo viewed, so keyboard users continue
+        // from where they ended up; otherwise to whatever opened the viewer.
+        const returnTarget = this.previousFocus?.classList?.contains('gallery-item')
+            ? this.galleryItems[this.currentIndex]
+            : this.previousFocus;
+        returnTarget?.focus();
     }
 
     nextImage() {
         this.currentIndex = (this.currentIndex + 1) % this.galleryItems.length;
-        this.updateLightboxImage();
+        this.showCurrentImage();
 
         if (this.slideshowActive) {
             this.scheduleSlideshowAdvance();
@@ -360,21 +377,21 @@ class PhotoGallery {
 
     prevImage() {
         this.currentIndex = (this.currentIndex - 1 + this.galleryItems.length) % this.galleryItems.length;
-        this.updateLightboxImage();
+        this.showCurrentImage();
 
         if (this.slideshowActive) {
             this.scheduleSlideshowAdvance();
         }
     }
 
-    updateLightboxImage() {
+    showCurrentImage() {
         const item = this.galleryItems[this.currentIndex];
-        const fullImageSrc = item.getAttribute('data-src');
+        const caption = item.dataset.caption ?? '';
 
         this.setSelectedItem(this.currentIndex);
-        this.lightboxImg.src = fullImageSrc;
-        this.lightboxImg.alt = item.dataset.caption ?? '';
-        this.caption.textContent = item.dataset.caption ?? '';
+        this.lightboxImg.src = item.getAttribute('data-src');
+        this.lightboxImg.alt = caption;
+        this.caption.textContent = caption;
         this.preloadAdjacentImages();
     }
 

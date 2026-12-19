@@ -291,7 +291,7 @@ body.map-view-active #photo-map {
     padding: 0.5rem;
     border: 0;
     background: none;
-    color: #4a4a4a;
+    color: #666;
     cursor: pointer;
     line-height: 0;
 }
@@ -305,8 +305,12 @@ body.map-view-active #photo-map {
 
 .slideshow-play:hover,
 .slideshow-play:focus-visible {
-    color: #8a8a8a;
-    outline: none;
+    color: #999;
+}
+
+.slideshow-play:focus-visible {
+    outline: 1px solid var(--text);
+    outline-offset: 2px;
 }
 
 /* Gallery Grid */
@@ -326,8 +330,14 @@ main {
     align-items: start;
 }
 
-/* Gallery Items */
+/* Gallery Items (buttons, so they work with the keyboard) */
 .gallery-item {
+    display: block;
+    width: 100%;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
     position: relative;
     overflow: hidden;
     cursor: pointer;
@@ -355,6 +365,11 @@ main {
 
 .gallery-item[data-orientation='landscape'] {
     background: linear-gradient(180deg, rgba(20, 20, 20, 1) 0%, rgba(10, 10, 10, 1) 100%);
+}
+
+.gallery-item:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 3px;
 }
 
 .gallery-item.is-selected {
@@ -396,6 +411,10 @@ main {
     .gallery-item:hover .gallery-caption {
         opacity: 1;
     }
+}
+
+.gallery-item:focus-visible .gallery-caption {
+    opacity: 1;
 }
 
 /* Lightbox */
@@ -445,6 +464,21 @@ main {
 }
 
 /* Lightbox Controls */
+.close,
+.prev,
+.next {
+    border: 0;
+    background: none;
+    font-family: inherit;
+}
+
+.close:focus-visible,
+.prev:focus-visible,
+.next:focus-visible {
+    outline: 1px solid var(--text);
+    outline-offset: 2px;
+}
+
 .close {
     position: absolute;
     top: 2rem;
@@ -452,6 +486,8 @@ main {
     color: var(--accent);
     font-size: 3rem;
     font-weight: 300;
+    line-height: 1;
+    padding: 0 0.25rem;
     cursor: pointer;
     transition: color 0.3s ease;
     z-index: 1001;
@@ -465,7 +501,7 @@ main {
 .next {
     position: absolute;
     top: 50%;
-    color: #4a4a4a;
+    color: #666;
     cursor: pointer;
     padding: 1rem;
     user-select: none;
@@ -483,8 +519,10 @@ main {
 }
 
 .prev:hover,
-.next:hover {
-    color: #8a8a8a;
+.next:hover,
+.prev:focus-visible,
+.next:focus-visible {
+    color: #999;
 }
 
 .prev {
@@ -630,5 +668,21 @@ footer {
 @keyframes fadeInImage {
     to {
         opacity: 1;
+    }
+}
+
+/* Respect the system "reduce motion" setting */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    .gallery-item:hover,
+    .gallery-item:hover img {
+        transform: none;
     }
 }
